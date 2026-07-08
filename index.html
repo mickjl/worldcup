@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Penalty Shootout</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green: #2d5a1b;
+    --green-light: #3a7223;
+    --gold: #f5c842;
+    --red: #e03030;
+    --blue: #2060d0;
+    --white: #f0f0f0;
+  }
+
+  body {
+    background: radial-gradient(ellipse at center top, #1a3d0a 0%, #0d1f05 100%);
+    color: var(--white);
+    font-family: 'Arial Black', 'Arial', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    text-shadow: 0 0 20px rgba(245, 200, 66, 0.5);
+    color: var(--gold);
+  }
+
+  .subtitle {
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    color: #aaa;
+    margin-bottom: 24px;
+    text-transform: uppercase;
+  }
+
+  #app {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  /* ── PHASE INDICATOR ───────────────────────────────── */
+  .phase-bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    color: #aaa;
+    text-transform: uppercase;
+  }
+  .phase-step {
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid #444;
+    transition: all 0.3s;
+  }
+  .phase-step.active {
+    background: var(--gold);
+    color: #000;
+    border-color: var(--gold);
+    font-weight: bold;
+  }
+  .phase-step.done {
+    background: #3a7223;
+    border-color: #3a7223;
+    color: #fff;
+  }
+
+  /* ── INSTRUCTION BOX ───────────────────────────────── */
+  .instruction {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px;
+    padding: 12px 20px;
+    text-align: center;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    width: 100%;
+  }
+  .instruction strong { color: var(--gold); }
+
+  /* ── PENALTY TRACKER ───────────────────────────────── */
+  .penalty-tracker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .penalty-dot {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 2px solid #555;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem;
+    transition: all 0.3s;
+    background: transparent;
+  }
+  .penalty-dot.filled { background: var(--gold); border-color: var(--gold); color: #000; font-weight: bold; }
+  .penalty-dot.current { border-color: var(--white); box-shadow: 0 0 8px rgba(255,255,255,0.4); }
+
+  /* ── GOAL SVG WRAPPER ──────────────────────────────── */
+  .goal-wrapper {
+    width: 100%;
+    position: relative;
+    cursor: crosshair;
+    user-select: none;
+  }
+
+  .goal-wrapper svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .zone-hit {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .goal-wrapper:hover .zone-hit { opacity: 0.12; }
+
+  .zone-cell {
+    fill: transparent;
+    cursor: pointer;
+    transition: fill 0.15s;
+  }
+  .zone-cell:hover { fill: rgba(255,255,255,0.15); }
+  .zone-cell.selected-shot { fill: rgba(245, 200, 66, 0.25); }
+  .zone-cell.selected-save { fill: rgba(32, 96, 208, 0.3); }
+
+  /* ── SHOT MARKERS ──────────────────────────────────── */
+  .shot-marker {
+    pointer-events: none;
+    transition: all 0.3s;
+  }
+
+  /* ── MODE TOGGLE ───────────────────────────────────── */
+  .mode-label {
+    font-size: 1rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 8px 0;
+    font-weight: bold;
+  }
+  .mode-label.shots { color: var(--gold); }
+  .mode-label.saves { color: #6ad0ff; }
+
+  /* ── BUTTONS ───────────────────────────────────────── */
+  .btn {
+    padding: 12px 28px;
+    border-radius: 8px;
+    border: none;
+    font-size: 1rem;
+    font-family: inherit;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn-gold { background: var(--gold); color: #000; }
+  .btn-gold:not(:disabled):hover { background: #ffe070; transform: translateY(-2px); }
+  .btn-outline {
+    background: transparent;
+    color: var(--white);
+    border: 2px solid #555;
+  }
+  .btn-outline:hover { border-color: var(--white); }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-danger:not(:disabled):hover { background: #ff5050; transform: translateY(-2px); }
+
+  /* ── SHARE BOX ─────────────────────────────────────── */
+  .share-box {
+    width: 100%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(245,200,66,0.4);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    text-align: center;
+  }
+  .share-box p { font-size: 0.9rem; color: #ccc; line-height: 1.5; }
+  .share-url {
+    width: 100%;
+    background: rgba(0,0,0,0.4);
+    border: 1px solid #444;
+    border-radius: 6px;
+    padding: 10px 14px;
+    color: #6ad0ff;
+    font-family: monospace;
+    font-size: 0.78rem;
+    word-break: break-all;
+    cursor: text;
+  }
+  .copy-hint { font-size: 0.75rem; color: #888; }
+
+  /* ── RESULTS SCREEN ────────────────────────────────── */
+  .scoreboard {
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .score-side {
+    flex: 1;
+    padding: 18px 10px;
+    text-align: center;
+    background: rgba(255,255,255,0.05);
+  }
+  .score-side.p1 { background: rgba(224, 48, 48, 0.15); }
+  .score-side.p2 { background: rgba(32, 96, 208, 0.15); }
+  .score-side .label { font-size: 0.75rem; letter-spacing: 2px; color: #aaa; text-transform: uppercase; }
+  .score-side .num { font-size: 3rem; font-weight: 900; line-height: 1; }
+  .score-side.p1 .num { color: #ff7070; }
+  .score-side.p2 .num { color: #70aaff; }
+  .score-vs {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 16px;
+    font-size: 1.2rem;
+    color: #666;
+    background: rgba(255,255,255,0.03);
+  }
+
+  .rounds-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .round-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.07);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.4s, transform 0.4s;
+  }
+  .round-row.visible { opacity: 1; transform: translateY(0); }
+
+  .round-outcome {
+    text-align: center;
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #aaa;
+  }
+
+  .shot-result {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+  }
+  .shot-result.p1 { justify-content: flex-end; }
+  .shot-result.p2 { justify-content: flex-start; }
+
+  .pill {
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  .pill-goal { background: #2d7a2d; color: #8eff8e; }
+  .pill-saved { background: #222; color: #888; border: 1px solid #444; }
+  .pill-miss { background: #5a1a1a; color: #ff9090; }
+
+  .result-banner {
+    width: 100%;
+    text-align: center;
+    padding: 20px;
+    border-radius: 12px;
+    font-size: 1.5rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .result-banner.win { background: rgba(45, 122, 45, 0.3); border: 1px solid rgba(142, 255, 142, 0.3); color: #8eff8e; }
+  .result-banner.lose { background: rgba(90, 26, 26, 0.3); border: 1px solid rgba(255, 144, 144, 0.3); color: #ff9090; }
+  .result-banner.draw { background: rgba(80, 70, 0, 0.3); border: 1px solid rgba(245, 200, 66, 0.3); color: var(--gold); }
+
+  /* ── ANIMATED GOAL DISPLAY ─────────────────────────── */
+  .anim-stage {
+    width: 100%;
+    position: relative;
+    height: 200px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #1a3d0a 0%, #2d5a1b 60%, #4a8a2a 100%);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .anim-goal-frame {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 200px;
+    height: 110px;
+  }
+
+  .anim-ball {
+    position: absolute;
+    width: 20px; height: 20px;
+    background: radial-gradient(circle at 35% 35%, #fff 0%, #ccc 40%, #888 100%);
+    border-radius: 50%;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    transition: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .anim-keeper {
+    position: absolute;
+    font-size: 32px;
+    bottom: 42px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    transition: none;
+    line-height: 1;
+  }
+
+  .anim-label {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 1.4rem;
+    font-weight: 900;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.3s;
+    text-shadow: 0 0 20px currentColor;
+    white-space: nowrap;
+  }
+  .anim-label.goal-txt { color: #8eff8e; }
+  .anim-label.save-txt { color: #70aaff; }
+  .anim-label.miss-txt { color: #ff9090; }
+
+  .mini-score {
+    position: absolute;
+    bottom: 10px;
+    right: 16px;
+    font-size: 1.1rem;
+    font-weight: 900;
+    color: var(--gold);
+    letter-spacing: 2px;
+  }
+
+  /* ── SCROLL LOCK DURING ANIM ───────────────────────── */
+  body.animating { overflow: hidden; }
+
+  /* ── RESPONSIVE ────────────────────────────────────── */
+  @media (max-width: 400px) {
+    .scoreboard { flex-direction: column; }
+    .score-vs { padding: 8px 0; }
+  }
+</style>
+</head>
+<body>
+
+<h1>⚽ Penalty Shootout</h1>
+<div class="subtitle">World Cup Edition</div>
+
+<div id="app"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════════
+
+// 6 zones: TL=0, TC=1, TR=2, BL=3, BC=4, BR=5
+const ZONE_COUNT = 6;
+const NEAR_POST_ZONES = new Set([0, 2, 3, 5]); // corners
+const MISS_CHANCE = 0.25; // 25% near post
+
+const ZONE_LABELS = ['Top Left', 'Top Centre', 'Top Right', 'Bottom Left', 'Bottom Centre', 'Bottom Right'];
+const ZONE_SHORT  = ['TL', 'TC', 'TR', 'BL', 'BC', 'BR'];
+
+// SVG goal dimensions
+const GW = 540, GH = 260; // goal interior
+const POST = 12; // post/crossbar thickness
+const SVG_W = GW + POST * 2 + 60;
+const SVG_H = GH + POST + 80; // extra for pitch
+
+// Zone rects inside goal (col 0,1,2 × row 0,1)
+function zoneRect(z) {
+  const col = z % 3, row = Math.floor(z / 3);
+  const cw = GW / 3, rh = GH / 2;
+  return {
+    x: POST + 30 + col * cw,
+    y: POST + row * rh,
+    w: cw, h: rh
+  };
+}
+
+// Zone centre (for ball / keeper animation targets)
+function zoneCentre(z) {
+  const r = zoneRect(z);
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+}
+
+// ═══════════════════════════════════════════════════════════
+// SEEDED RNG (deterministic from both players' picks)
+// ═══════════════════════════════════════════════════════════
+
+function seededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function makeSeed(p1, p2) {
+  const all = [...p1.shots, ...p1.saves, ...p2.shots, ...p2.saves];
+  return all.reduce((acc, v, i) => acc ^ ((v + 1) * (i + 7) * 31337), 0xDEADBEEF);
+}
+
+// ═══════════════════════════════════════════════════════════
+// GAME LOGIC
+// ═══════════════════════════════════════════════════════════
+
+// Returns 'goal' | 'save' | 'miss'
+function resolveKick(shotZone, saveZone, rng) {
+  const nearPost = NEAR_POST_ZONES.has(shotZone);
+  if (nearPost && rng() < MISS_CHANCE) return 'miss';
+  if (shotZone === saveZone) return 'save';
+  return 'goal';
+}
+
+function computeShootout(p1, p2) {
+  const rng = seededRng(makeSeed(p1, p2));
+  const rounds = [];
+  let s1 = 0, s2 = 0;
+
+  for (let i = 0; i < 5; i++) {
+    // p1 shoots at p2's keeper (p2's saves)
+    const r1 = resolveKick(p1.shots[i], p2.saves[i], rng);
+    if (r1 === 'goal') s1++;
+
+    // p2 shoots at p1's keeper (p1's saves)
+    const r2 = resolveKick(p2.shots[i], p1.saves[i], rng);
+    if (r2 === 'goal') s2++;
+
+    rounds.push({ r1, r2, s1, s2 });
+  }
+
+  return { rounds, s1, s2 };
+}
+
+// ═══════════════════════════════════════════════════════════
+// URL ENCODING
+// ═══════════════════════════════════════════════════════════
+
+function encode(data) {
+  return btoa(JSON.stringify(data));
+}
+
+function decode(str) {
+  try { return JSON.parse(atob(str)); }
+  catch { return null; }
+}
+
+function getP1DataFromURL() {
+  const hash = location.hash.slice(1);
+  if (!hash) return null;
+  const d = decode(hash);
+  if (!d || !Array.isArray(d.shots) || !Array.isArray(d.saves)) return null;
+  if (d.shots.length !== 5 || d.saves.length !== 5) return null;
+  return d;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER HELPERS
+// ═══════════════════════════════════════════════════════════
+
+const app = document.getElementById('app');
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of children) {
+    if (c == null) continue;
+    e.append(typeof c === 'string' ? c : c);
+  }
+  return e;
+}
+
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+// Phase bar
+function phaseBar(active) {
+  const steps = ['Pick Shots', 'Pick Saves', 'Share'];
+  const bar = el('div', { class: 'phase-bar' });
+  steps.forEach((s, i) => {
+    if (i > 0) bar.append(el('span', {}, '›'));
+    const cls = i < active ? 'phase-step done' : i === active ? 'phase-step active' : 'phase-step';
+    bar.append(el('div', { class: cls }, s));
+  });
+  return bar;
+}
+
+// Penalty tracker dots
+function penaltyTracker(filled, current) {
+  const wrap = el('div', { class: 'penalty-tracker' });
+  for (let i = 0; i < 5; i++) {
+    const cls = 'penalty-dot' + (i < filled ? ' filled' : '') + (i === current ? ' current' : '');
+    wrap.append(el('div', { class: cls }, i < filled ? '✓' : (i === current ? '' : '')));
+  }
+  return wrap;
+}
+
+// ═══════════════════════════════════════════════════════════
+// GOAL SVG
+// ═══════════════════════════════════════════════════════════
+
+function buildGoalSVG(opts = {}) {
+  const {
+    onZoneClick = null,
+    selectedZones = [],  // [{z, type}] type: 'shot'|'save'
+    highlightZone = -1,
+    showLabels = false,
+    interactive = true
+  } = opts;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${SVG_W} ${SVG_H}`);
+  svg.setAttribute('xmlns', ns);
+
+  // Pitch background
+  const pitch = document.createElementNS(ns, 'rect');
+  pitch.setAttribute('x', '0'); pitch.setAttribute('y', '0');
+  pitch.setAttribute('width', SVG_W); pitch.setAttribute('height', SVG_H);
+  pitch.setAttribute('fill', '#2d6e1a');
+  svg.appendChild(pitch);
+
+  // Pitch lines (penalty area markings)
+  const mkLine = (x1,y1,x2,y2,c='rgba(255,255,255,0.18)',w=1.5) => {
+    const l = document.createElementNS(ns,'line');
+    l.setAttribute('x1',x1);l.setAttribute('y1',y1);
+    l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+    l.setAttribute('stroke',c);l.setAttribute('stroke-width',w);
+    svg.appendChild(l);
+  };
+
+  const cx = SVG_W/2, goalBottom = POST + GH;
+  // Penalty box outline
+  const pbW = SVG_W - 40, pbH = 50;
+  const pbX = 20, pbY = goalBottom;
+  mkLine(pbX, pbY, pbX + pbW, pbY);
+  mkLine(pbX, pbY, pbX, SVG_H - 4);
+  mkLine(pbX + pbW, pbY, pbX + pbW, SVG_H - 4);
+  // Penalty spot
+  const spot = document.createElementNS(ns,'circle');
+  spot.setAttribute('cx', cx); spot.setAttribute('cy', SVG_H - 16);
+  spot.setAttribute('r', 3); spot.setAttribute('fill', 'rgba(255,255,255,0.3)');
+  svg.appendChild(spot);
+
+  // Goal shadow
+  const shadow = document.createElementNS(ns,'rect');
+  shadow.setAttribute('x', POST + 28); shadow.setAttribute('y', POST + 4);
+  shadow.setAttribute('width', GW + 4); shadow.setAttribute('height', GH);
+  shadow.setAttribute('fill', 'rgba(0,0,0,0.35)');
+  shadow.setAttribute('rx', '2');
+  svg.appendChild(shadow);
+
+  // Goal net background
+  const net = document.createElementNS(ns,'rect');
+  net.setAttribute('x', POST + 30); net.setAttribute('y', POST);
+  net.setAttribute('width', GW); net.setAttribute('height', GH);
+  net.setAttribute('fill', 'rgba(0,0,0,0.55)');
+  svg.appendChild(net);
+
+  // Net grid lines
+  const netG = document.createElementNS(ns,'g');
+  netG.setAttribute('stroke', 'rgba(255,255,255,0.07)');
+  netG.setAttribute('stroke-width', '0.8');
+  const nx = POST+30, ny = POST, nw = GW, nh = GH;
+  for (let x = 0; x <= nw; x += 30) {
+    const l = document.createElementNS(ns,'line');
+    l.setAttribute('x1',nx+x);l.setAttribute('y1',ny);
+    l.setAttribute('x2',nx+x);l.setAttribute('y2',ny+nh);
+    netG.appendChild(l);
+  }
+  for (let y = 0; y <= nh; y += 25) {
+    const l = document.createElementNS(ns,'line');
+    l.setAttribute('x1',nx);l.setAttribute('y1',ny+y);
+    l.setAttribute('x2',nx+nw);l.setAttribute('y2',ny+y);
+    netG.appendChild(l);
+  }
+  svg.appendChild(netG);
+
+  // Zone dividers (subtle dashed lines)
+  const divG = document.createElementNS(ns,'g');
+  divG.setAttribute('stroke', 'rgba(255,255,255,0.15)');
+  divG.setAttribute('stroke-width', '1.5');
+  divG.setAttribute('stroke-dasharray', '6 4');
+  // vertical dividers
+  [1,2].forEach(col => {
+    const x = POST + 30 + col * (GW/3);
+    const l = document.createElementNS(ns,'line');
+    l.setAttribute('x1',x);l.setAttribute('y1',POST);
+    l.setAttribute('x2',x);l.setAttribute('y2',POST+GH);
+    divG.appendChild(l);
+  });
+  // horizontal divider
+  const hy = POST + GH/2;
+  const hl = document.createElementNS(ns,'line');
+  hl.setAttribute('x1',POST+30);hl.setAttribute('y1',hy);
+  hl.setAttribute('x2',POST+30+GW);hl.setAttribute('y2',hy);
+  divG.appendChild(hl);
+  svg.appendChild(divG);
+
+  // Zone clickable cells
+  for (let z = 0; z < ZONE_COUNT; z++) {
+    const r = zoneRect(z);
+    const cell = document.createElementNS(ns,'rect');
+    cell.setAttribute('x', r.x); cell.setAttribute('y', r.y);
+    cell.setAttribute('width', r.w); cell.setAttribute('height', r.h);
+
+    let fillColor = 'transparent';
+    const sel = selectedZones.find(s => s.z === z);
+    if (sel) {
+      fillColor = sel.type === 'shot' ? 'rgba(245,200,66,0.2)' : 'rgba(32,96,208,0.25)';
+    }
+    if (z === highlightZone) fillColor = 'rgba(255,255,255,0.18)';
+
+    cell.setAttribute('fill', fillColor);
+    if (interactive) {
+      cell.setAttribute('cursor', 'pointer');
+      cell.style.transition = 'fill 0.12s';
+      cell.addEventListener('mouseenter', () => {
+        if (!selectedZones.find(s => s.z === z))
+          cell.setAttribute('fill', 'rgba(255,255,255,0.13)');
+      });
+      cell.addEventListener('mouseleave', () => {
+        const s2 = selectedZones.find(s => s.z === z);
+        cell.setAttribute('fill', s2 ? (s2.type === 'shot' ? 'rgba(245,200,66,0.2)' : 'rgba(32,96,208,0.25)') : (z === highlightZone ? 'rgba(255,255,255,0.18)' : 'transparent'));
+      });
+      if (onZoneClick) cell.addEventListener('click', () => onZoneClick(z));
+    }
+    svg.appendChild(cell);
+
+    // Zone label
+    if (showLabels) {
+      const txt = document.createElementNS(ns,'text');
+      txt.setAttribute('x', r.x + r.w/2); txt.setAttribute('y', r.y + r.h/2);
+      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+      txt.setAttribute('fill','rgba(255,255,255,0.4)'); txt.setAttribute('font-size','13');
+      txt.setAttribute('font-family','Arial'); txt.setAttribute('pointer-events','none');
+      txt.textContent = ZONE_SHORT[z];
+      svg.appendChild(txt);
+    }
+  }
+
+  // Shot markers (numbered footballs)
+  const markerGroup = document.createElementNS(ns,'g');
+  markerGroup.setAttribute('pointer-events','none');
+  svg.appendChild(markerGroup);
+
+  // Posts (on top)
+  const postStyle = { fill: '#e8e8e8', rx:'2' };
+  // Left post
+  const lp = document.createElementNS(ns,'rect');
+  lp.setAttribute('x', POST+14); lp.setAttribute('y', 0);
+  lp.setAttribute('width', POST+16); lp.setAttribute('height', GH+POST);
+  lp.setAttribute('fill','#ddd'); lp.setAttribute('rx','2');
+  svg.appendChild(lp);
+  // Right post
+  const rp = document.createElementNS(ns,'rect');
+  rp.setAttribute('x', POST+30+GW); rp.setAttribute('y', 0);
+  rp.setAttribute('width', POST+16); rp.setAttribute('height', GH+POST);
+  rp.setAttribute('fill','#ddd'); rp.setAttribute('rx','2');
+  svg.appendChild(rp);
+  // Crossbar
+  const cb = document.createElementNS(ns,'rect');
+  cb.setAttribute('x', POST+14); cb.setAttribute('y', 0);
+  cb.setAttribute('width', GW+POST+16+16); cb.setAttribute('height', POST+4);
+  cb.setAttribute('fill','#ddd'); cb.setAttribute('rx','2');
+  svg.appendChild(cb);
+
+  return { svg, markerGroup };
+}
+
+// Add numbered shot marker to goal SVG
+function addShotMarker(markerGroup, zone, number) {
+  const c = zoneCentre(zone);
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns, 'g');
+
+  const circ = document.createElementNS(ns,'circle');
+  circ.setAttribute('cx',c.x); circ.setAttribute('cy',c.y);
+  circ.setAttribute('r','16'); circ.setAttribute('fill','rgba(245,200,66,0.9)');
+  circ.setAttribute('stroke','#fff'); circ.setAttribute('stroke-width','2');
+  g.appendChild(circ);
+
+  const txt = document.createElementNS(ns,'text');
+  txt.setAttribute('x',c.x); txt.setAttribute('y',c.y);
+  txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+  txt.setAttribute('fill','#000'); txt.setAttribute('font-size','14');
+  txt.setAttribute('font-weight','bold'); txt.setAttribute('font-family','Arial');
+  txt.textContent = number;
+  g.appendChild(txt);
+  markerGroup.appendChild(g);
+}
+
+function addSaveMarker(markerGroup, zone, number) {
+  const c = zoneCentre(zone);
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns, 'g');
+
+  const circ = document.createElementNS(ns,'circle');
+  circ.setAttribute('cx',c.x); circ.setAttribute('cy',c.y);
+  circ.setAttribute('r','16'); circ.setAttribute('fill','rgba(32,96,208,0.85)');
+  circ.setAttribute('stroke','#fff'); circ.setAttribute('stroke-width','2');
+  g.appendChild(circ);
+
+  const txt = document.createElementNS(ns,'text');
+  txt.setAttribute('x',c.x); txt.setAttribute('y',c.y);
+  txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+  txt.setAttribute('fill','#fff'); txt.setAttribute('font-size','14');
+  txt.setAttribute('font-weight','bold'); txt.setAttribute('font-family','Arial');
+  txt.textContent = number;
+  g.appendChild(txt);
+  markerGroup.appendChild(g);
+}
+
+// ═══════════════════════════════════════════════════════════
+// PICKING SCREEN (shared by P1 and P2)
+// ═══════════════════════════════════════════════════════════
+
+function renderPickScreen(player, onDone) {
+  // State
+  let phase = 'shots'; // 'shots' | 'saves'
+  let shots = [];
+  let saves = [];
+  let markerGroup = null;
+
+  app.innerHTML = '';
+
+  const wrapper = el('div', { style: { width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' } });
+  app.appendChild(wrapper);
+
+  const heading = el('div', { class: 'instruction' });
+  const phB = phaseBar(0);
+  const modeLabel = el('div', { class: 'mode-label shots' }, '⚡ Pick Your Shots');
+  const trackerWrap = el('div', {});
+  const goalWrap = el('div', { class: 'goal-wrapper' });
+  const extraInfo = el('div', { style: { fontSize: '0.8rem', color: '#888', textAlign: 'center' } });
+
+  wrapper.append(phB, heading, modeLabel, trackerWrap, goalWrap, extraInfo);
+
+  function updateHeading() {
+    if (phase === 'shots') {
+      const remaining = 5 - shots.length;
+      heading.innerHTML = player === 1
+        ? `<strong>Player 1</strong> — Click the goal to place your ${remaining === 5 ? 'first' : 'next'} shot`
+        : `<strong>Player 2</strong> — Click the goal to place your ${remaining === 5 ? 'first' : 'next'} shot`;
+    } else {
+      const remaining = 5 - saves.length;
+      heading.innerHTML = `Click where you'll <strong>dive</strong> for save ${saves.length + 1}. Corners are near-post — risky to attack!`;
+    }
+  }
+
+  function rebuildGoal() {
+    goalWrap.innerHTML = '';
+    const selectedZones = [];
+    if (phase === 'shots') {
+      shots.forEach((z,i) => selectedZones.push({ z, type: 'shot' }));
+    } else {
+      saves.forEach((z,i) => selectedZones.push({ z, type: 'save' }));
+    }
+
+    const { svg, markerGroup: mg } = buildGoalSVG({
+      onZoneClick: handleZoneClick,
+      selectedZones,
+      showLabels: true,
+      interactive: true
+    });
+    markerGroup = mg;
+
+    if (phase === 'shots') {
+      shots.forEach((z,i) => addShotMarker(markerGroup, z, i+1));
+    } else {
+      saves.forEach((z,i) => addSaveMarker(markerGroup, z, i+1));
+    }
+
+    goalWrap.appendChild(svg);
+    trackerWrap.innerHTML = '';
+    const filled = phase === 'shots' ? shots.length : saves.length;
+    const current = filled < 5 ? filled : -1;
+    trackerWrap.appendChild(penaltyTracker(filled, current));
+
+    // Extra info
+    if (phase === 'shots') {
+      extraInfo.textContent = '⚠️ Corners (TL, TR, BL, BR) are near the post — 25% chance the ball misses!';
+    } else {
+      extraInfo.textContent = 'Blue circles show which zone you\'ve chosen to guard for each penalty.';
+    }
+  }
+
+  function handleZoneClick(z) {
+    if (phase === 'shots' && shots.length < 5) {
+      shots.push(z);
+      if (shots.length === 5) {
+        // Transition to saves
+        setTimeout(transitionToSaves, 300);
+      } else {
+        rebuildGoal();
+        updateHeading();
+      }
+    } else if (phase === 'saves' && saves.length < 5) {
+      saves.push(z);
+      if (saves.length === 5) {
+        setTimeout(() => onDone({ shots, saves }), 300);
+      } else {
+        rebuildGoal();
+        updateHeading();
+      }
+    }
+  }
+
+  function transitionToSaves() {
+    phase = 'saves';
+    phB.replaceWith(phaseBar(1));
+    modeLabel.className = 'mode-label saves';
+    modeLabel.textContent = '🧤 Pick Your Saves (Dives)';
+    rebuildGoal();
+    updateHeading();
+  }
+
+  updateHeading();
+  rebuildGoal();
+}
+
+// ═══════════════════════════════════════════════════════════
+// SHARE SCREEN
+// ═══════════════════════════════════════════════════════════
+
+function renderShareScreen(p1Data) {
+  const code = encode(p1Data);
+
+  app.innerHTML = '';
+  const wrapper = el('div', { style: { width:'100%', display:'flex', flexDirection:'column', alignItems:'center', gap:'16px' } });
+  app.appendChild(wrapper);
+
+  const codeBox = el('div', { class: 'share-url', id: 'share-url',
+    style: { fontSize:'0.95rem', letterSpacing:'1px', wordBreak:'break-all', cursor:'text', userSelect:'all' }
+  }, code);
+
+  wrapper.append(
+    phaseBar(2),
+    el('div', { class: 'instruction' },
+      'Your picks are locked in! Send the ', el('strong', {}, 'game code'), ' below to Player 2.'
+    ),
+    buildShotSummary(p1Data),
+    el('div', { class: 'share-box' },
+      el('p', {}, '📤 Copy this code and send it to your opponent:'),
+      codeBox,
+      el('button', { class: 'btn btn-gold', onClick: () => {
+        const btn = document.getElementById('copy-btn');
+        const copied = () => {
+          btn.textContent = '✅ Copied!';
+          setTimeout(() => btn.textContent = '📋 Copy Code', 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(copied).catch(() => fallbackCopy(code, copied));
+        } else {
+          fallbackCopy(code, copied);
+        }
+      }, id: 'copy-btn' }, '📋 Copy Code'),
+      el('div', { class: 'copy-hint' }, 'Player 2 opens the game, clicks "Enter a Code", pastes this, then makes their picks.')
+    )
+  );
+}
+
+function buildShotSummary(data) {
+  const box = el('div', {
+    style: { background:'rgba(255,255,255,0.05)', borderRadius:'10px', padding:'14px 18px', width:'100%', fontSize:'0.85rem' }
+  });
+
+  const row = el('div', { style: { display:'flex', gap:'20px', flexWrap:'wrap' } });
+
+  const shotsDiv = el('div');
+  shotsDiv.append(el('div', { style:{color:' #f5c842', marginBottom:'6px', fontWeight:'bold', letterSpacing:'1px'} }, '⚡ YOUR SHOTS'));
+  data.shots.forEach((z,i) => {
+    const nearPost = NEAR_POST_ZONES.has(z) ? ' ⚠️' : '';
+    shotsDiv.append(el('div', { style:{marginBottom:'3px'} }, `${i+1}. ${ZONE_LABELS[z]}${nearPost}`));
+  });
+
+  const savesDiv = el('div');
+  savesDiv.append(el('div', { style:{color:'#6ad0ff', marginBottom:'6px', fontWeight:'bold', letterSpacing:'1px'} }, '🧤 YOUR DIVES'));
+  data.saves.forEach((z,i) => {
+    savesDiv.append(el('div', { style:{marginBottom:'3px'} }, `${i+1}. ${ZONE_LABELS[z]}`));
+  });
+
+  row.append(shotsDiv, savesDiv);
+  box.appendChild(row);
+  return box;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RESULTS SCREEN
+// ═══════════════════════════════════════════════════════════
+
+async function renderResults(p1, p2) {
+  const result = computeShootout(p1, p2);
+
+  app.innerHTML = '';
+  const wrapper = el('div', { style:{ width:'100%', display:'flex', flexDirection:'column', alignItems:'center', gap:'14px' } });
+  app.appendChild(wrapper);
+
+  // Score board
+  const sb = el('div', { class:'scoreboard' });
+  const s1El = el('div', { class:'score-side p1' });
+  const s2El = el('div', { class:'score-side p2' });
+  const numS1 = el('div', { class:'num' }, '0');
+  const numS2 = el('div', { class:'num' }, '0');
+  s1El.append(el('div',{class:'label'},'Player 1'), numS1);
+  s2El.append(el('div',{class:'label'},'Player 2'), numS2);
+  sb.append(s1El, el('div',{class:'score-vs'},'vs'), s2El);
+  wrapper.appendChild(sb);
+
+  // Animation stage
+  const stage = el('div', { class:'anim-stage' });
+  const { svg: stageGoal } = buildGoalSVG({ interactive: false, showLabels: false });
+  stageGoal.setAttribute('style', 'position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.3;');
+
+  const ball = el('div', { class:'anim-ball' });
+  const keeper = el('div', { class:'anim-keeper' }, '🧤');
+  const label = el('div', { class:'anim-label' });
+  const miniScore = el('div', { class:'mini-score' }, '0 - 0');
+
+  stage.append(stageGoal, ball, keeper, label, miniScore);
+  wrapper.appendChild(stage);
+
+  // Rounds list
+  const roundsEl = el('div', { class:'rounds-list' });
+  wrapper.appendChild(roundsEl);
+
+  // Wait for DOM
+  await sleep(200);
+
+  // Animate each round
+  for (let i = 0; i < 5; i++) {
+    const { r1, r2, s1, s2 } = result.rounds[i];
+
+    // Round header
+    const rh = el('div', {
+      style:{ textAlign:'center', color:'#aaa', fontSize:'0.78rem', letterSpacing:'2px', textTransform:'uppercase', marginTop:'4px' }
+    }, `— Round ${i+1} —`);
+    roundsEl.appendChild(rh);
+
+    // Animate P1 shoots
+    await animateKick(stage, ball, keeper, label, miniScore,
+      p1.shots[i], p2.saves[i], r1, s1, s2, 'Player 1 shoots');
+
+    // Animate P2 shoots
+    await animateKick(stage, ball, keeper, label, miniScore,
+      p2.shots[i], p1.saves[i], r2, s1, s2, 'Player 2 shoots');
+
+    // Add round row
+    const rrow = el('div', { class:'round-row' });
+    rrow.append(
+      resultCell(r1, 'p1', p1.shots[i]),
+      el('div', { class:'round-outcome' }, `Round ${i+1}`),
+      resultCell(r2, 'p2', p2.shots[i])
+    );
+    roundsEl.appendChild(rrow);
+    await sleep(50);
+    rrow.classList.add('visible');
+
+    // Update score display
+    numS1.textContent = result.rounds[i].s1;
+    numS2.textContent = result.rounds[i].s2;
+
+    await sleep(600);
+  }
+
+  // Final result banner
+  const { s1, s2 } = result;
+  let bannerText, bannerClass;
+  if (s1 > s2) { bannerText = '🏆 Player 1 Wins!'; bannerClass = 'win'; }
+  else if (s2 > s1) { bannerText = '🏆 Player 2 Wins!'; bannerClass = 'win'; }
+  else { bannerText = '🤝 It\'s a Draw!'; bannerClass = 'draw'; }
+
+  if (s1 !== s2) {
+    const winner = s1 > s2 ? 'Player 1' : 'Player 2';
+    bannerText = `🏆 ${winner} Wins! ${s1} - ${s2}`;
+  }
+
+  const banner = el('div', { class:`result-banner ${bannerClass}` }, bannerText);
+  wrapper.appendChild(banner);
+
+  // Play again button
+  const again = el('button', { class:'btn btn-gold', onClick: () => {
+    location.hash = '';
+    location.reload();
+  }}, 'Play Again');
+  wrapper.appendChild(again);
+}
+
+function resultCell(outcome, player, zone) {
+  const cls = `shot-result ${player}`;
+  const pillCls = outcome === 'goal' ? 'pill pill-goal' : outcome === 'save' ? 'pill pill-saved' : 'pill pill-miss';
+  const pillText = outcome === 'goal' ? '⚽ GOAL' : outcome === 'save' ? '🧤 SAVED' : '❌ MISS';
+  const zoneText = ZONE_SHORT[zone];
+
+  if (player === 'p1') {
+    return el('div', { class: cls },
+      el('span', { style:{color:'#888', fontSize:'0.75rem'} }, zoneText),
+      el('span', { class: pillCls }, pillText)
+    );
+  } else {
+    return el('div', { class: cls },
+      el('span', { class: pillCls }, pillText),
+      el('span', { style:{color:'#888', fontSize:'0.75rem'} }, zoneText)
+    );
+  }
+}
+
+// ── ANIMATION ───────────────────────────────────────────────
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function fallbackCopy(text, onSuccess) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    document.execCommand('copy');
+    onSuccess();
+  } catch (e) {
+    // Last resort: select the URL box so user can Cmd+C manually
+    const urlBox = document.getElementById('share-url');
+    if (urlBox) {
+      const range = document.createRange();
+      range.selectNodeContents(urlBox);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    alert('Could not auto-copy. The URL is selected — press Cmd+C (or Ctrl+C) to copy it.');
+  }
+  document.body.removeChild(ta);
+}
+
+async function animateKick(stage, ball, keeper, label, miniScore, shotZone, saveZone, outcome, s1, s2, who) {
+  // Reset
+  ball.style.transition = 'none';
+  keeper.style.transition = 'none';
+  label.style.opacity = '0';
+  label.className = 'anim-label';
+
+  const stageW = stage.offsetWidth || 540;
+  const stageH = stage.offsetHeight || 200;
+
+  // Ball start: penalty spot (bottom centre)
+  ball.style.left = '50%';
+  ball.style.bottom = '10px';
+  ball.style.transform = 'translateX(-50%)';
+  ball.style.width = '14px';
+  ball.style.height = '14px';
+
+  // Keeper start: centre
+  keeper.style.left = '50%';
+  keeper.style.transform = 'translateX(-50%)';
+
+  await sleep(200);
+
+  // Goal SVG maps to the stage somehow. Use approximate zone positions.
+  // Stage is 100% wide. Goal is inside stage with some padding.
+  // Approximate: goal covers 70% of width, centred, height ~60% of stage from top.
+
+  const goalLeft = stageW * 0.15;
+  const goalRight = stageW * 0.85;
+  const goalWidth = goalRight - goalLeft;
+  const goalTop = stageH * 0.05;
+  const goalHeight = stageH * 0.55;
+
+  const col = shotZone % 3; // 0,1,2
+  const row = Math.floor(shotZone / 3); // 0,1
+  const targetX = goalLeft + (col + 0.5) * (goalWidth / 3);
+  const targetY = goalTop + (row + 0.5) * (goalHeight / 2);
+
+  const saveCol = saveZone % 3;
+  const saveRow = Math.floor(saveZone / 3);
+  const keeperX = goalLeft + (saveCol + 0.5) * (goalWidth / 3);
+  const keeperY_base = stageH * 0.42;
+
+  // Flash "who" text briefly
+  label.textContent = who;
+  label.style.color = '#ccc';
+  label.style.opacity = '0.7';
+  label.style.top = '50%';
+  await sleep(600);
+
+  label.style.opacity = '0';
+  await sleep(200);
+
+  // Keeper dives
+  keeper.style.transition = 'left 0.35s ease-in, bottom 0.35s ease-in';
+  keeper.style.left = keeperX + 'px';
+  keeper.style.transform = 'none';
+
+  // Ball launches
+  ball.style.transition = 'left 0.4s ease-in, bottom 0.4s ease-in, width 0.4s, height 0.4s, opacity 0.4s';
+  ball.style.left = targetX + 'px';
+  ball.style.bottom = (stageH - targetY) + 'px';
+  ball.style.transform = 'none';
+  ball.style.width = '22px';
+  ball.style.height = '22px';
+
+  await sleep(500);
+
+  // Show outcome
+  if (outcome === 'goal') {
+    label.textContent = '⚽ GOAL!';
+    label.className = 'anim-label goal-txt';
+  } else if (outcome === 'save') {
+    label.textContent = '🧤 SAVED!';
+    label.className = 'anim-label save-txt';
+  } else {
+    label.textContent = '❌ MISS!';
+    label.className = 'anim-label miss-txt';
+  }
+  label.style.top = '18px';
+  label.style.opacity = '1';
+
+  miniScore.textContent = `${s1} - ${s2}`;
+
+  await sleep(1200);
+  label.style.opacity = '0';
+  await sleep(300);
+}
+
+// ═══════════════════════════════════════════════════════════
+// LANDING SCREEN
+// ═══════════════════════════════════════════════════════════
+
+function renderLanding() {
+  app.innerHTML = '';
+  const wrapper = el('div', { style: { width:'100%', display:'flex', flexDirection:'column', alignItems:'center', gap:'16px' } });
+  app.appendChild(wrapper);
+
+  // Code input section (hidden by default)
+  const codeSection = el('div', {
+    style: { width:'100%', display:'none', flexDirection:'column', gap:'10px', alignItems:'center',
+      background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.12)',
+      borderRadius:'12px', padding:'18px' }
+  });
+
+  const codeInput = el('input', {
+    type: 'text',
+    placeholder: 'Paste game code here…',
+    style: { width:'100%', padding:'12px 14px', borderRadius:'8px', border:'1px solid #555',
+      background:'rgba(0,0,0,0.4)', color:'#6ad0ff', fontFamily:'monospace', fontSize:'0.85rem',
+      outline:'none', letterSpacing:'0.5px' }
+  });
+
+  const codeError = el('div', { style: { color:'#ff9090', fontSize:'0.82rem', display:'none' } }, 'Invalid code — double-check and try again.');
+
+  const acceptBtn = el('button', { class:'btn btn-gold', onClick: () => {
+    const val = codeInput.value.trim();
+    const data = decode(val);
+    if (!data || !Array.isArray(data.shots) || data.shots.length !== 5 || !Array.isArray(data.saves) || data.saves.length !== 5) {
+      codeError.style.display = 'block';
+      return;
+    }
+    codeError.style.display = 'none';
+    startP2Flow(data);
+  }}, 'Accept Challenge →');
+
+  codeSection.append(
+    el('div', { style:{ color:'#aaa', fontSize:'0.85rem' } }, 'Paste the code Player 1 sent you:'),
+    codeInput,
+    codeError,
+    acceptBtn
+  );
+
+  let codeVisible = false;
+  const enterCodeBtn = el('button', { class:'btn btn-outline', onClick: () => {
+    codeVisible = !codeVisible;
+    codeSection.style.display = codeVisible ? 'flex' : 'none';
+    enterCodeBtn.textContent = codeVisible ? '✕ Cancel' : '🔑 Enter a Code (Player 2)';
+    if (codeVisible) setTimeout(() => codeInput.focus(), 50);
+  }}, '🔑 Enter a Code (Player 2)');
+
+  wrapper.append(
+    el('div', { class:'instruction' },
+      'A two-player penalty shootout. Each player secretly picks their ', el('strong',{},'5 shots'),
+      ' and ', el('strong',{},'5 saves'), ', then the shootout plays out.'
+    ),
+    el('button', { class:'btn btn-gold', style:{ fontSize:'1.1rem', padding:'14px 36px' }, onClick: () => {
+      renderPickScreen(1, (p1Picks) => renderShareScreen(p1Picks));
+    }}, '⚽ Create Challenge (Player 1)'),
+    enterCodeBtn,
+    codeSection
+  );
+}
+
+function startP2Flow(p1Data) {
+  app.innerHTML = '';
+  const banner = el('div', { class:'instruction' },
+    el('strong', {}, '🏟️ You\'ve been challenged!'), el('br'),
+    'Pick your 5 shots and 5 dives — then the shootout plays out.'
+  );
+  app.appendChild(banner);
+  setTimeout(() => {
+    renderPickScreen(2, (p2Picks) => renderResults(p1Data, p2Picks));
+  }, 1200);
+}
+
+// ═══════════════════════════════════════════════════════════
+// MAIN
+// ═══════════════════════════════════════════════════════════
+
+function init() {
+  const p1Data = getP1DataFromURL();
+  if (p1Data) {
+    // URL-hash flow (works when hosted on a website)
+    startP2Flow(p1Data);
+  } else {
+    renderLanding();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
